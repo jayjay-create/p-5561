@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from haushalt.household import DataProblem, Maintenance
+from haushalt.household import Maintenance
+from haushalt.store import DataProblem
 from support import Home, day, items, open_items, tick_on_phone
 
 
@@ -118,7 +119,9 @@ def test_missing_data_file_does_not_overwrite_the_copy(tmp_path: Path) -> None:
     assert not home.data.exists()
 
 
-def test_a_broken_write_leaves_the_old_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_broken_write_leaves_the_old_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     home = Home(tmp_path)
     add(home)
     before = home.data.read_bytes()

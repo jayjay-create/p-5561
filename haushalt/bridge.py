@@ -65,7 +65,10 @@ class FakeBridge:
                 for item_id, item in self.items.items()
                 if item["list"] == request["list"]
             ]
-            return {"ok": True, "items": [{k: v for k, v in i.items() if k != "list"} for i in found]}
+            return {
+                "ok": True,
+                "items": [{k: v for k, v in i.items() if k != "list"} for i in found],
+            }
         item_id = request["item"]
         if item_id is not None and not self._is_marked(item_id, request):
             return {"ok": False, "error": "mismatch"}

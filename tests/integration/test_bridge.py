@@ -123,7 +123,7 @@ def test_foreign_reminders_survive_any_sequence(tmp_path: Path) -> None:
             elif step == "crash":
                 crash_at(home, pick.randint(1, 3))
                 home.household.run()
-                del home.bridge.call  # type: ignore[misc]
+                del home.bridge.call
                 home.restart()
             elif step == "deny":
                 home.bridge.denied = not home.bridge.denied
@@ -205,7 +205,7 @@ def test_a_crash_between_saving_and_applying_makes_no_duplicate(tmp_path: Path) 
         add(home, "Sieb")
         crash_at(home, step)
         home.household.run()
-        del home.bridge.call  # type: ignore[misc]
+        del home.bridge.call
         home.restart()
         for _ in range(3):
             home.household.run()

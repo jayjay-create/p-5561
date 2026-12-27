@@ -7,7 +7,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from haushalt.household import DataProblem, Household, Invalid, NotFound, draft_from_json
+from haushalt.household import Household, Invalid, NotFound, draft_from_json
+from haushalt.store import DataProblem
 
 STATIC = Path(__file__).parent / "static"
 FILES = {

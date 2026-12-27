@@ -18,6 +18,9 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["haushalt", "support"]
+
 [tool.mypy]
 python_version = "3.14"
 files = ["haushalt", "tests"]

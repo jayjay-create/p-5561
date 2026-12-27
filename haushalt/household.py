@@ -60,6 +60,7 @@ PROBLEMS = {
     "run_failed": "Der letzte Lauf ist fehlgeschlagen.",
 }
 
+
 class Invalid(Exception):
     def __init__(self, field: str, message: str) -> None:
         super().__init__(message)
@@ -328,7 +329,9 @@ class Household:
     @staticmethod
     def _keep_rhythm(old: plan.Entry, entry: plan.Entry) -> None:
         entry["last_done"] = old["last_done"]
-        if [entry[k] for k in ("due", "every", "mode")] == [old[k] for k in ("due", "every", "mode")]:
+        if [entry[k] for k in ("due", "every", "mode")] == [
+            old[k] for k in ("due", "every", "mode")
+        ]:
             entry["anchor"] = old["anchor"]
 
     @staticmethod
@@ -359,7 +362,9 @@ class Household:
         with self._editing() as data:
             entry = self._existing(data, entry_id)
             if entry["kind"] != plan.CANCELLATION:
-                raise Invalid("kind", "Nur eine Kündigungsfrist lässt sich als gekündigt markieren.")
+                raise Invalid(
+                    "kind", "Nur eine Kündigungsfrist lässt sich als gekündigt markieren."
+                )
             entry["ended"] = True
             plan.release_entry(data, entry_id, "complete")
         return self.wall()

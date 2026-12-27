@@ -253,7 +253,11 @@ def test_a_failed_save_is_answered_with_a_message(
 
 def test_page_files_are_served_with_guarding_headers(served: tuple[Home, Client]) -> None:
     _, client = served
-    for path, kind in [("/", "text/html"), ("/app.js", "text/javascript"), ("/style.css", "text/css")]:
+    for path, kind in [
+        ("/", "text/html"),
+        ("/app.js", "text/javascript"),
+        ("/style.css", "text/css"),
+    ]:
         status, _, headers = client.send("GET", path)
         assert status == 200 and headers["Content-Type"].startswith(kind)
         assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]

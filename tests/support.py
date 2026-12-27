@@ -40,7 +40,9 @@ class Home:
 
 
 def items(wall: dict[str, Any]) -> list[dict[str, Any]]:
-    return [item for month in wall["months"] for item in month["items"]] + wall["beyond"]
+    rows: list[dict[str, Any]] = [item for month in wall["months"] for item in month["items"]]
+    beyond: list[dict[str, Any]] = wall["beyond"]
+    return rows + beyond
 
 
 def dues(wall: dict[str, Any], title: str | None = None) -> list[str]:
@@ -54,7 +56,8 @@ def day(text: str) -> date:
 def own_items(home: Home) -> list[dict[str, Any]]:
     """The reminders in the tool's own list, as the phone would show them."""
     ours = json.loads(home.data.read_text("utf-8"))["list"]["id"]
-    return [i for i in home.bridge.items.values() if i["list"] == ours]
+    found: list[dict[str, Any]] = [i for i in home.bridge.items.values() if i["list"] == ours]
+    return found
 
 
 def open_items(home: Home, containing: str = "") -> list[dict[str, Any]]:

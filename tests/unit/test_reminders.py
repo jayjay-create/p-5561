@@ -123,17 +123,19 @@ def test_every_missed_deadline_has_its_own_reminder(tmp_path: Path) -> None:
 
 def test_first_run_of_a_month_creates_one_reminder_with_the_next_three(tmp_path: Path) -> None:
     home = Home(tmp_path)
-    for title, due in [("D", "2026-09-01"), ("A", "2026-03-01"), ("C", "2026-05-01"),
-                       ("B", "2026-04-01")]:
+    for title, due in [
+        ("D", "2026-09-01"),
+        ("A", "2026-03-01"),
+        ("C", "2026-05-01"),
+        ("B", "2026-04-01"),
+    ]:
         home.household.add(Maintenance(title, "", day(due), (1, "years")))
     home.household.run()
     home.household.run()
     home.clock.set("2026-01-20")
     home.household.run()
     [monthly] = open_items(home, "Haushalt läuft")
-    assert monthly["title"] == (
-        "Haushalt läuft. Als Nächstes: A (01.03.), B (01.04.), C (01.05.)"
-    )
+    assert monthly["title"] == ("Haushalt läuft. Als Nächstes: A (01.03.), B (01.04.), C (01.05.)")
     assert monthly["due"] == "2026-01-01T09:00"
     home.clock.set("2026-02-01")
     home.household.run()
