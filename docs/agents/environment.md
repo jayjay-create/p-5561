@@ -19,10 +19,11 @@ After pulling a change, end the program and start it again. No run costs money.
 
 Tests: `uv run pytest tests/unit`, `uv run pytest tests/integration`, `uv run pytest tests/e2e` (in Chromium; each test starts its own server on a free port with temporary folders).
 
-Format and lint: `uv run ruff format --check .`, `uv run ruff check .`, `npx --no-install biome check .`. Types: `uv run mypy`.
+All blocking checks: `make check`. The others: `make scan-deps`, `make scan-code` (both need the network). Rewrite the formatting: `make fmt-write`.
 
 ## Installed outside the project
 
+- gitleaks and osv-scanner, the scanners behind `make scan-secrets` and `make scan-deps`, installed as their makers describe; both were on this machine already
 - `uv run playwright install chromium` — the browser for the end-to-end tests, in `~/Library/Caches/ms-playwright`
 
 ## Language

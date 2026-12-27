@@ -1,0 +1,31 @@
+# Each entry defers one advisory in a package that only semgrep, a development tool, brings along.
+# semgrep pins mcp==1.29.0 and wcmatch~=8.3, so neither can be raised here. Neither package is part
+# of the program, and semgrep's MCP server is never started. Take an entry out once semgrep moves.
+
+[[IgnoredVulns]]
+id = "GHSA-5h93-6whr-6q8j"
+reason = "mcp, development only, pinned by semgrep"
+
+[[IgnoredVulns]]
+id = "GHSA-84m7-p3x7-pcfv"
+reason = "mcp, development only, pinned by semgrep"
+
+[[IgnoredVulns]]
+id = "GHSA-qx49-fqc8-xw99"
+reason = "mcp, development only, pinned by semgrep"
+
+[[IgnoredVulns]]
+id = "GHSA-rwrf-2pqf-9j8j"
+reason = "mcp, development only, pinned by semgrep"
+
+[[IgnoredVulns]]
+id = "GHSA-w4fh-qvv9-3v23"
+reason = "mcp, development only, pinned by semgrep"
+
+[[IgnoredVulns]]
+id = "GHSA-53pm-wgxf-c6qf"
+reason = "wcmatch, development only, pinned by semgrep"
+
+[[IgnoredVulns]]
+id = "GHSA-5fhc-4v76-7q52"
+reason = "wcmatch, development only, pinned by semgrep"
