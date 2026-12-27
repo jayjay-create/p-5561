@@ -29,6 +29,16 @@ def test_fixed_stays_on_anchor_and_does_not_drift(tmp_path: Path) -> None:
     assert seen == ["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30"]
 
 
+def test_fixed_rhythm_is_counted_from_the_anchor(tmp_path: Path) -> None:
+    home = Home(tmp_path, "2026-01-01T08:00")
+    home.household.add(Maintenance("Abschlag", "", day("2026-01-30"), (1, "months"), "fixed"))
+    seen = []
+    for _ in range(4):
+        seen.append(dues(home.household.wall())[0])
+        tick_first(home)
+    assert seen == ["2026-01-30", "2026-02-28", "2026-03-30", "2026-04-30"]
+
+
 def test_fixed_skips_dates_passed_at_completion(tmp_path: Path) -> None:
     home = Home(tmp_path, "2026-01-01T08:00")
     home.household.add(Maintenance("Abschlag", "", day("2026-01-15"), (1, "months"), "fixed"))

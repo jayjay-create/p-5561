@@ -25,7 +25,7 @@ def notify_day(due: date, lead_days: int, today: date) -> date:
     """The next day, today included, on which to remind: weekly from the lead time on,
     daily from 7 days before the due date, and without end after it."""
     start = due - timedelta(days=lead_days)
-    daily = max(start, due - timedelta(days=7))
+    daily = due - timedelta(days=7)  # a shorter lead starts daily at once
     if today <= start:
         return start
     if today >= daily:
