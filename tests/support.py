@@ -72,3 +72,25 @@ def open_items(home: Home, containing: str = "") -> list[dict[str, Any]]:
 def tick_on_phone(item: dict[str, Any], at: str) -> None:
     item["completed"] = True
     item["completed_at"] = f"{at}T12:00"
+
+
+DRAFTS: dict[str, dict[str, Any]] = {
+    "maintenance": {
+        "kind": "maintenance",
+        "title": "Heizung warten",
+        "note": "Keller",
+        "first_due": "2026-02-01",
+        "every": [1, "years"],
+        "mode": "after_completion",
+        "lead_days": 7,
+    },
+    "cancellation": {
+        "kind": "cancellation",
+        "title": "Stromvertrag",
+        "note": "",
+        "contract_end": "2026-12-31",
+        "notice": [3, "months"],
+        "renewal": [12, "months"],
+        "lead_days": 42,
+    },
+}
