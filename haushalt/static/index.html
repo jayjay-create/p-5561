@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Was ansteht</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <header>
+      <h1>Was ansteht</h1>
+      <button type="button" id="new" hidden>Neuer Eintrag</button>
+    </header>
+    <div id="problems" role="alert" hidden></div>
+    <div id="empty" hidden>
+      <p>Noch ist nichts eingetragen.</p>
+      <button type="button" id="first">Ersten Eintrag anlegen</button>
+    </div>
+    <main id="content" hidden>
+      <section id="tiles" aria-label="Die nächsten Termine"></section>
+      <div id="scroll">
+        <div id="planner">
+          <div class="head"><span></span><div id="days" aria-hidden="true"></div><span></span></div>
+          <div id="months"></div>
+        </div>
+      </div>
+      <ul id="legend">
+        <li><i class="kind-maintenance"></i>Wartung</li>
+        <li><i class="kind-inspection"></i>Prüftermin</li>
+        <li><i class="kind-cancellation"></i>Kündigungsfrist</li>
+        <li><i class="tone-soon"></i>dringend (höchstens 14 Tage)</li>
+        <li><i class="tone-overdue"></i>überfällig</li>
+      </ul>
+      <section id="later" hidden>
+        <h2>Ohne Platz in diesen zwölf Monaten</h2>
+        <div id="beyond"></div>
+      </section>
+    </main>
+
+    <aside id="panel" hidden aria-labelledby="panel-title">
+      <h2 id="panel-title">Neuer Eintrag</h2>
+      <p id="panel-status"></p>
+      <form id="form" novalidate>
+        <label>Art
+          <select name="kind" aria-label="Art">
+            <option value="maintenance">Wartung</option>
+            <option value="inspection">Prüftermin</option>
+            <option value="cancellation">Kündigungsfrist</option>
+          </select>
+        </label>
+        <label>Name <input name="title" autocomplete="off"></label>
+        <label>Notiz <textarea name="note" rows="3"></textarea></label>
+        <fieldset id="dated">
+          <label>Termin <input type="date" name="first_due"></label>
+          <div class="pair">
+            <label>Wiederholt sich alle <input type="number" name="every" min="1" value="1"></label>
+            <select name="every_unit" aria-label="Einheit der Wiederholung"></select>
+          </div>
+          <label>Zählweise
+            <select name="mode" aria-label="Zählweise">
+              <option value="after_completion">ab der letzten Erledigung</option>
+              <option value="fixed">in festem Rhythmus</option>
+            </select>
+          </label>
+        </fieldset>
+        <fieldset id="contract">
+          <label>Vertragsende <input type="date" name="contract_end"></label>
+          <div class="pair">
+            <label>Kündigungsfrist <input type="number" name="notice" min="0" value="1"></label>
+            <select name="notice_unit" aria-label="Einheit der Kündigungsfrist"></select>
+          </div>
+          <label class="check"><input type="checkbox" name="renews" checked> Verlängert sich</label>
+          <div class="pair" id="renewal">
+            <label>Verlängerung um <input type="number" name="renewal" min="1" value="12"></label>
+            <select name="renewal_unit" aria-label="Einheit der Verlängerung"></select>
+          </div>
+          <p id="preview" aria-live="polite"></p>
+        </fieldset>
+        <label>Vorlauf in Tagen <input type="number" name="lead_days" min="0"></label>
+        <p id="form-error" role="alert"></p>
+        <div class="actions">
+          <button type="button" id="tick">Abhaken</button>
+          <button type="submit" id="save">Speichern</button>
+          <button type="button" id="cancel">Gekündigt</button>
+          <button type="button" id="delete">Löschen</button>
+          <button type="button" id="close">Schließen</button>
+        </div>
+      </form>
+    </aside>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

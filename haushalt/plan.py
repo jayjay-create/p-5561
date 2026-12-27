@@ -117,11 +117,16 @@ def wall_item(entry_id: str, entry: Entry, key: str, due: date, today: date) -> 
         "kind_label": KIND_LABELS[entry["kind"]],
         "due": due.isoformat(),
         "due_text": due.strftime("%d.%m."),
+        "text": entry["title"],
         "day": due.day,
         "tone": tone(due, today),
         "label": countdown(entry, due, today),
         "can": can,
     }
+
+
+def _dated(item: dict[str, Any]) -> str:
+    return f"{item['due_text']} {item['title']}"
 
 
 def wall(entries: dict[str, Entry], today: date) -> dict[str, Any]:
@@ -136,6 +141,7 @@ def wall(entries: dict[str, Entry], today: date) -> dict[str, Any]:
             end = date.fromisoformat(entry["first_open"])
             item = wall_item(entry_id, entry, end.isoformat(), deadline(entry, end), today)
             item |= {"tone": "later", "label": "entschieden", "can": ["change", "delete"]}
+            item["text"] = f"{entry['title']} (entschieden)"
             decided.append(item)
     open_items.sort(key=lambda item: (item["due"], item["title"].casefold()))
 
@@ -146,6 +152,12 @@ def wall(entries: dict[str, Entry], today: date) -> dict[str, Any]:
         following = shift(first, offset + 1, "months")
         low = date.min if offset == 0 else start
         inside = [i for i in open_items if low.isoformat() <= i["due"] < following.isoformat()]
+        if offset == 0:
+            # What is overdue from earlier months sits at the start of the first row.
+            inside = [
+                i if i["due"] >= start.isoformat() else i | {"day": 1, "text": _dated(i)}
+                for i in inside
+            ]
         months.append(
             {
                 "label": f"{MONTHS[start.month - 1]} {start.year}",
@@ -156,7 +168,11 @@ def wall(entries: dict[str, Entry], today: date) -> dict[str, Any]:
             }
         )
     end_of_window = shift(first, 12, "months").isoformat()
-    beyond = [i for i in open_items if i["due"] >= end_of_window] + decided
+    beyond = [
+        i | {"text": f"{i['text']} ({date.fromisoformat(i['due']):%d.%m.%Y})"}
+        for i in open_items
+        if i["due"] >= end_of_window
+    ] + decided
     return {
         "empty": not open_items and not decided,
         "months": months,
