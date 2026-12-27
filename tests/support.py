@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -52,8 +53,8 @@ def day(text: str) -> date:
 
 def own_items(home: Home) -> list[dict[str, Any]]:
     """The reminders in the tool's own list, as the phone would show them."""
-    ours = {list_id for list_id, title in home.bridge.lists.items() if title == "Haushalt"}
-    return [i for i in home.bridge.items.values() if i["list"] in ours]
+    ours = json.loads(home.data.read_text("utf-8"))["list"]["id"]
+    return [i for i in home.bridge.items.values() if i["list"] == ours]
 
 
 def open_items(home: Home, containing: str = "") -> list[dict[str, Any]]:
