@@ -119,8 +119,9 @@ function arrange() {
       const start = (Number(made.dataset.day) - 1) * column;
       made.classList.remove("flipped");
       made.style.maxWidth = "";
+      made.style.left = "0"; // measured where nothing squeezes it
       made.querySelector(".mark").style.width = `${column}px`;
-      const wanted = made.offsetWidth;
+      const wanted = Math.ceil(made.getBoundingClientRect().width);
       const after = width - start;
       const before = start + column;
       const flipped = wanted > after && before > after;
@@ -136,7 +137,7 @@ function arrange() {
       made.style.maxWidth = `${size}px`;
       made.style.top = `${4 + line * 28}px`;
     }
-    track.style.height = `${8 + Math.max(lines.length, 1) * 28}px`;
+    track.style.minHeight = `${8 + Math.max(lines.length, 1) * 28}px`;
   }
 }
 
@@ -144,8 +145,10 @@ function render(next) {
   wall = next;
   showProblems(wall.problems.map((problem) => problem.text));
   byId("empty").hidden = !wall.empty;
-  byId("new").hidden = wall.empty;
-  byId("content").hidden = wall.empty;
+  // With the data file missing or unreadable, an empty planner would look like lost entries.
+  const lost = wall.problems.some((problem) => problem.code.startsWith("data_"));
+  byId("new").hidden = wall.empty || lost;
+  byId("content").hidden = wall.empty || lost;
   byId("tiles").replaceChildren(...wall.tiles.map(tile));
   byId("months").replaceChildren(...wall.months.map(monthRow));
   byId("beyond").replaceChildren(...wall.beyond.map(chip));
@@ -361,17 +364,22 @@ async function write(action) {
 }
 
 async function save() {
-  if (!open.id) {
-    return call("POST", "/api/entries", draft());
+  // What is sent is what stood in the form at the click, whatever is opened meanwhile.
+  const target = open;
+  const sent = draft();
+  if (!target.id) {
+    return call("POST", "/api/entries", sent);
   }
-  const current = await call("GET", `/api/entries/${open.id}`);
-  if (JSON.stringify(current) !== open.snapshot) {
-    open.snapshot = JSON.stringify(current);
-    fill(current);
-    showError(new Error("Der Eintrag hat sich inzwischen geändert. Bitte noch einmal prüfen."));
+  const current = await call("GET", `/api/entries/${target.id}`);
+  if (JSON.stringify(current) !== target.snapshot) {
+    target.snapshot = JSON.stringify(current);
+    if (open === target) {
+      fill(current);
+      showError(new Error("Der Eintrag hat sich inzwischen geändert. Bitte noch einmal prüfen."));
+    }
     return null;
   }
-  return call("PUT", `/api/entries/${open.id}`, draft());
+  return call("PUT", `/api/entries/${target.id}`, sent);
 }
 
 for (const name of ["every_unit", "notice_unit", "renewal_unit"]) {

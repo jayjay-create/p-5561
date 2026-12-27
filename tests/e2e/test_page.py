@@ -282,3 +282,58 @@ def test_entries_neither_overlap_nor_leave_their_month(site: Site, page: Page, w
     assert len({round(t["y"]) for t in tiles}) == (1 if width >= 900 else 2)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     expect(row(page, "Februar 2026").locator(".count")).to_have_class(re.compile("many"))
+
+
+def test_short_names_are_whole_and_month_names_stay_on_one_line(site: Site, page: Page) -> None:
+    for title, due in [
+        ("Viel 0", "2026-07-16"),
+        ("Rauchmelder prüfen", "2025-12-08"),
+        ("Handyvertrag", "2026-09-07"),
+        ("Heizung warten", "2026-12-31"),
+    ]:
+        maintenance(site, title, due)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.goto(site.url)
+    expect(page.locator("#planner .chip")).to_have_count(4)
+    cut = page.eval_on_selector_all(
+        "#planner .chip .name",
+        """names => names.filter(n => {
+            // the text with its 12px of padding against the box, to the fraction of a pixel
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            const needed = range.getBoundingClientRect().width + 12;
+            return needed > n.getBoundingClientRect().width + 0.05;
+        }).map(n => n.textContent)""",
+    )
+    assert cut == []
+    heights = {box["height"] for box in boxes(page, "#planner .month")}
+    assert max(heights) <= 40
+
+
+def test_the_legend_shows_the_colour_of_each_kind(site: Site, page: Page) -> None:
+    maintenance(site, "Filter", "2026-02-01")
+    page.goto(site.url)
+    for kind, colour in [
+        ("maintenance", "rgb(95, 158, 143)"),
+        ("inspection", "rgb(138, 147, 201)"),
+        ("cancellation", "rgb(168, 127, 159)"),
+    ]:
+        expect(page.locator(f"#legend .kind-{kind}")).to_have_css("border-left-color", colour)
+
+
+def test_loading_the_page_raises_no_console_error(site: Site, page: Page) -> None:
+    messages: list[str] = []
+    page.on("console", lambda m: messages.append(m.text) if m.type == "error" else None)
+    page.goto(site.url)
+    expect(button(page, "Ersten Eintrag anlegen")).to_be_visible()
+    assert messages == []
+
+
+def test_unreadable_data_shows_no_empty_planner(site: Site, page: Page) -> None:
+    site.data.parent.mkdir()
+    site.data.write_text("{broken")
+    page.goto(site.url)
+    expect(page.locator("#problems")).to_contain_text("nicht lesbar")
+    expect(page.locator("#planner")).to_be_hidden()
+    expect(button(page, "Neuer Eintrag")).to_be_hidden()
+    expect(button(page, "Ersten Eintrag anlegen")).to_be_hidden()

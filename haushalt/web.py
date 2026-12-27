@@ -18,7 +18,9 @@ FILES = {
 }
 BODY_LIMIT = 64 * 1024
 DRAIN_LIMIT = 1024 * 1024
-POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+POLICY = (
+    "default-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+)
 log = logging.getLogger(__name__)
 
 
