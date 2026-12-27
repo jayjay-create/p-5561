@@ -1,0 +1,3 @@
+# Architecture decision records
+
+One file per decision that is hard to reverse, surprising without its context and the result of a real trade-off: what was decided, and why.
