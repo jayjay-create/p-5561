@@ -10,7 +10,7 @@ from typing import Any, Protocol
 
 from haushalt import plan
 from haushalt.ownlist import BridgeError, OwnList
-from haushalt.store import Backup, Data, Store
+from haushalt.store import Backup, Data, DataProblem, Store
 
 
 class Clock(Protocol):
@@ -52,6 +52,13 @@ Ref = tuple[str, str]
 Wall = dict[str, Any]
 log = logging.getLogger(__name__)
 
+PROBLEMS = {
+    "reminders_denied": "Kein Zugriff auf Erinnerungen. Es wird gerade nicht erinnert.",
+    "reminders_failed": "Erinnerungen sind nicht erreichbar. Es wird gerade nicht erinnert.",
+    "copy_failed": "Die Kopie nach iCloud Drive ist fehlgeschlagen.",
+    "run_failed": "Der letzte Lauf ist fehlgeschlagen.",
+}
+
 KINDS: dict[type, str] = {
     Maintenance: "maintenance",
     Inspection: "inspection",
@@ -67,21 +74,56 @@ class Household:
         self._clock = clock
         self._lock = Lock()
         self._problems: dict[str, str] = {}
+        self._last_run: datetime | None = None
 
     def run(self) -> None:
-        """Read ticks and bring the reminders up to date. Never raises."""
+        """Read ticks, bring the reminders up to date and copy the data. Never raises."""
+        problems: dict[str, str] = {}
         try:
-            self._remind()
-        except BridgeError as error:
-            self._problems = {"reminders": error.code}
+            with self._lock:
+                self._load()
+            try:
+                problems |= self._remind()
+            except BridgeError as error:
+                code = "reminders_denied" if error.code == "denied" else "reminders_failed"
+                problems[code] = PROBLEMS[code]
+            except DataProblem:
+                raise
+            except Exception:
+                log.exception("reminding failed")
+                problems["run_failed"] = PROBLEMS["run_failed"]
+            try:
+                self._copy()
+            except OSError:
+                log.exception("copy failed")
+                problems["copy_failed"] = PROBLEMS["copy_failed"]
+        except DataProblem as problem:
+            log.warning("%s", problem)  # wall() finds and reports it itself
         except Exception:
             log.exception("run failed")
-        else:
-            self._problems.pop("run", None)
+            problems["run_failed"] = PROBLEMS["run_failed"]
+        self._problems = problems
+        self._last_run = self._clock.now()
 
-    def _remind(self) -> None:
+    def _load(self) -> Data:
+        if not self._store.exists() and self._backup.holds_entries():
+            raise DataProblem(
+                "data_missing",
+                f"Die Datendatei fehlt, in iCloud Drive liegt eine Kopie: {self._backup.path}. "
+                f"Zum Wiederherstellen die Kopie nach {self._store.path} legen.",
+            )
+        return self._store.load()
+
+    def _copy(self) -> None:
         with self._lock:
-            known = self._store.load()["list"]["id"]
+            self._load()
+            content = self._store.content() if self._store.exists() else None
+        if content is not None:
+            self._backup.copy(content)
+
+    def _remind(self) -> dict[str, str]:
+        with self._lock:
+            known = self._load()["list"]["id"]
         list_id = self._reminders.ensure_list(known)
         with self._editing() as data:
             data["list"]["id"] = list_id
@@ -104,25 +146,41 @@ class Household:
                     plan.release(records[op.rid], "settled")
                 else:
                     records[op.rid]["missing_since"] = None
-        if failure:
+        twice = sorted(found.title for found in seen.values() if found.duplicate)
+        if failure and failure != "duplicate":
             raise BridgeError(failure)
+        if not twice:
+            return {}
+        names = ", ".join(f"„{title}“" for title in twice)
+        return {"duplicate": f"Doppelt vorhandene Erinnerung: {names}. Keine wird geändert."}
 
     @contextmanager
     def _editing(self) -> Iterator[Data]:
         """The data under the lock, saved where it was changed."""
         with self._lock:
-            data = self._store.load()
+            data = self._load()
             before = deepcopy(data)
             yield data
             if data != before:
                 self._store.save(data)
 
     def wall(self) -> Wall:
-        shown = plan.wall(self._store.load()["entries"], self._today())
-        return shown | {"problems": []}
+        problems = [{"code": code, "text": text} for code, text in self._problems.items()]
+        try:
+            with self._lock:
+                entries = self._load()["entries"]
+        except DataProblem as problem:
+            entries = {}
+            problems = [{"code": problem.code, "text": problem.message}]
+        last_run = self._last_run.isoformat(timespec="seconds") if self._last_run else None
+        shown = plan.wall(entries, self._today())
+        if any(p["code"].startswith("data_") for p in problems):
+            shown["empty"] = False  # nothing is shown, which does not mean nothing is there
+        return shown | {"problems": problems, "last_run": last_run}
 
     def entry(self, entry_id: str) -> dict[str, Any]:
-        return self._store.load()["entries"][entry_id]
+        with self._lock:
+            return self._load()["entries"][entry_id]
 
     def add(self, draft: Draft) -> Wall:
         with self._editing() as data:
