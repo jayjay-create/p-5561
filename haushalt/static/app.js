@@ -6,7 +6,6 @@ const field = (name) => form.elements.namedItem(name);
 
 const UNITS = { days: "Tage", weeks: "Wochen", months: "Monate", years: "Jahre" };
 const LEAD_DEFAULTS = { maintenance: 7, inspection: 28, cancellation: 42 };
-const FIELD_OF = { every: "every", notice: "notice", renewal: "renewal" };
 
 let wall = null;
 let open = null; // {id, ref, snapshot, dirty} of the entry in the panel; id is null for a new one
@@ -221,7 +220,7 @@ function clearError() {
 function showError(error) {
   clearError();
   byId("form-error").textContent = error.message;
-  const wrong = error.field && field(FIELD_OF[error.field] ?? error.field);
+  const wrong = error.field && field(error.field);
   if (wrong) {
     wrong.setAttribute("aria-invalid", "true");
     wrong.focus();
