@@ -1,11 +1,16 @@
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import date, datetime
 from secrets import token_hex
+from threading import Lock
 from typing import Any, Protocol
 
 from haushalt import plan
-from haushalt.ownlist import OwnList
-from haushalt.store import Backup, Store
+from haushalt.ownlist import BridgeError, OwnList
+from haushalt.store import Backup, Data, Store
 
 
 class Clock(Protocol):
@@ -45,6 +50,7 @@ class Cancellation:
 Draft = Maintenance | Inspection | Cancellation
 Ref = tuple[str, str]
 Wall = dict[str, Any]
+log = logging.getLogger(__name__)
 
 KINDS: dict[type, str] = {
     Maintenance: "maintenance",
@@ -59,9 +65,57 @@ class Household:
         self._reminders = reminders
         self._backup = backup
         self._clock = clock
+        self._lock = Lock()
+        self._problems: dict[str, str] = {}
 
     def run(self) -> None:
-        pass
+        """Read ticks and bring the reminders up to date. Never raises."""
+        try:
+            self._remind()
+        except BridgeError as error:
+            self._problems = {"reminders": error.code}
+        except Exception:
+            log.exception("run failed")
+        else:
+            self._problems.pop("run", None)
+
+    def _remind(self) -> None:
+        with self._lock:
+            known = self._store.load()["list"]["id"]
+        list_id = self._reminders.ensure_list(known)
+        with self._editing() as data:
+            data["list"]["id"] = list_id
+            rids = list(data["reminders"])
+        seen = self._reminders.fetch(list_id, rids)
+        # The ledger is saved before the list is touched, so a crash leaves no duplicates.
+        with self._editing() as data:
+            ops = plan.reconcile(data, seen, self._clock.now())
+            planned = deepcopy(data["reminders"])
+        done, failure = self._reminders.apply(list_id, ops)
+        with self._editing() as data:
+            records = data["reminders"]
+            for op in ops:
+                # Only records nobody touched meanwhile take the result.
+                if op.rid not in done or records.get(op.rid) != planned[op.rid]:
+                    continue
+                if op.kind == "delete":
+                    del records[op.rid]
+                elif op.kind == "complete":
+                    plan.release(records[op.rid], "settled")
+                else:
+                    records[op.rid]["missing_since"] = None
+        if failure:
+            raise BridgeError(failure)
+
+    @contextmanager
+    def _editing(self) -> Iterator[Data]:
+        """The data under the lock, saved where it was changed."""
+        with self._lock:
+            data = self._store.load()
+            before = deepcopy(data)
+            yield data
+            if data != before:
+                self._store.save(data)
 
     def wall(self) -> Wall:
         shown = plan.wall(self._store.load()["entries"], self._today())
@@ -71,30 +125,65 @@ class Household:
         return self._store.load()["entries"][entry_id]
 
     def add(self, draft: Draft) -> Wall:
-        data = self._store.load()
-        data["entries"][f"e_{token_hex(8)}"] = self._new_entry(draft)
-        self._store.save(data)
+        with self._editing() as data:
+            data["entries"][f"e_{token_hex(8)}"] = self._new_entry(draft)
         return self.wall()
 
     def change(self, entry_id: str, draft: Draft) -> Wall:
+        today = self._today()
+        with self._editing() as data:
+            old = data["entries"][entry_id]
+            entry = self._new_entry(draft)
+            if isinstance(draft, Cancellation):
+                self._keep_terms(old, entry, today)
+            else:
+                self._keep_rhythm(old, entry)
+            data["entries"][entry_id] = entry
+            still_open = {key for key, _ in plan.occurrences(entry, today)}
+            for record in data["reminders"].values():
+                if record["entry"] == entry_id and record["state"] == "open":
+                    if record["key"] not in still_open:
+                        plan.release(record, "remove")
         return self.wall()
 
+    @staticmethod
+    def _keep_rhythm(old: plan.Entry, entry: plan.Entry) -> None:
+        entry["last_done"] = old["last_done"]
+        if [entry[k] for k in ("due", "every", "mode")] == [old[k] for k in ("due", "every", "mode")]:
+            entry["anchor"] = old["anchor"]
+
+    @staticmethod
+    def _keep_terms(old: plan.Entry, entry: plan.Entry, today: date) -> None:
+        dates = ("contract_end", "notice", "renewal")
+        if [entry[k] for k in dates] == [old[k] for k in dates]:
+            entry["first_open"], entry["decided"] = old["first_open"], old["decided"]
+            return
+        # With new dates, start at the oldest term still missed, so none gets lost.
+        first = plan.first_term(entry, today)
+        missed = [date.fromisoformat(k) for k, due in plan.occurrences(old, today) if due < today]
+        if missed:
+            first = min(first, next(plan.term_ends(entry, min(missed)), first))
+        entry["first_open"] = first.isoformat()
+
     def tick(self, ref: Ref) -> Wall:
-        data = self._store.load()
         entry_id, key = ref
-        entry = data["entries"].get(entry_id)
         today = self._today()
-        if entry and plan.tick(entry, key, today, today):
-            self._store.save(data)
+        with self._editing() as data:
+            entry = data["entries"].get(entry_id)
+            if entry and plan.tick(entry, key, today, today):
+                plan.release_entry(data, entry_id, "complete", key)
         return self.wall()
 
     def cancel(self, entry_id: str) -> Wall:
-        data = self._store.load()
-        data["entries"][entry_id]["ended"] = True
-        self._store.save(data)
+        with self._editing() as data:
+            data["entries"][entry_id]["ended"] = True
+            plan.release_entry(data, entry_id, "complete")
         return self.wall()
 
     def delete(self, entry_id: str) -> Wall:
+        with self._editing() as data:
+            del data["entries"][entry_id]
+            plan.release_entry(data, entry_id, "remove")
         return self.wall()
 
     def preview(self, draft: Draft) -> dict[str, Any]:

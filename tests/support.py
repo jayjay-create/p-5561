@@ -48,3 +48,26 @@ def dues(wall: dict[str, Any], title: str | None = None) -> list[str]:
 
 def day(text: str) -> date:
     return date.fromisoformat(text)
+
+
+def own_items(home: Home) -> list[dict[str, Any]]:
+    """The reminders in the tool's own list, as the phone would show them."""
+    ours = {list_id for list_id, title in home.bridge.lists.items() if title == "Haushalt"}
+    return [i for i in home.bridge.items.values() if i["list"] in ours]
+
+
+def open_items(home: Home, containing: str = "") -> list[dict[str, Any]]:
+    """Open reminders; the monthly one only where it is asked for by name."""
+    monthly = containing.startswith("Haushalt")
+    return [
+        i
+        for i in own_items(home)
+        if not i["completed"]
+        and containing in i["title"]
+        and i["title"].startswith("Haushalt läuft") == monthly
+    ]
+
+
+def tick_on_phone(item: dict[str, Any], at: str) -> None:
+    item["completed"] = True
+    item["completed_at"] = f"{at}T12:00"

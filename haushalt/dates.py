@@ -19,3 +19,16 @@ def shift(start: date, count: int, unit: str) -> date:
     last = month_end(year, month0 + 1)
     at_end = start.day == month_end(start.year, start.month)
     return date(year, month0 + 1, last if at_end else min(start.day, last))
+
+
+def notify_day(due: date, lead_days: int, today: date) -> date:
+    """The next day, today included, on which to remind: weekly from the lead time on,
+    daily from 7 days before the due date, and without end after it."""
+    start = due - timedelta(days=lead_days)
+    daily = max(start, due - timedelta(days=7))
+    if today <= start:
+        return start
+    if today >= daily:
+        return today
+    weekly = start + timedelta(weeks=(today - start + timedelta(days=6)).days // 7)
+    return min(weekly, daily)

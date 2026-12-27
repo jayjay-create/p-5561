@@ -1,11 +1,13 @@
 """What is open, what a tick does and what the wall shows. Pure."""
 
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from itertools import count
+from secrets import token_hex
 from typing import Any
 
-from haushalt.dates import shift
+from haushalt.dates import notify_day, shift
+from haushalt.ownlist import Op, Seen, marker
 
 Entry = dict[str, Any]
 
@@ -161,3 +163,167 @@ def wall(entries: dict[str, Entry], today: date) -> dict[str, Any]:
         "beyond": beyond,
         "tiles": open_items[:4],
     }
+
+
+Data = dict[str, Any]
+CREATE_AHEAD = timedelta(days=14)
+HEARTBEAT = "heartbeat/"
+
+
+def release(record: dict[str, Any], state: str) -> None:
+    """Move a record out of "open". A ticked or removed occurrence keeps no date."""
+    record["state"] = state
+    record["missing_since"] = None
+    if state == "remove":
+        record["entry"] = record["key"] = None
+    elif record["entry"] is not None:
+        record["key"] = None
+
+
+def release_entry(data: Data, entry_id: str, state: str, key: str | None = None) -> None:
+    for record in data["reminders"].values():
+        if record["entry"] == entry_id and (key is None or record["key"] == key):
+            if record["state"] == "open" or state == "remove":
+                release(record, state)
+
+
+def open_occurrences(data: Data, today: date) -> dict[tuple[str, str], date]:
+    return {
+        (entry_id, key): due
+        for entry_id, entry in data["entries"].items()
+        for key, due in occurrences(entry, today)
+    }
+
+
+def _ring_at(day: date, now: datetime) -> datetime:
+    """09:00 of the day, or in two minutes where that has passed."""
+    at = datetime.combine(day, time(9))
+    if at > now:
+        return at
+    soon = (now + timedelta(minutes=2)).replace(second=0, microsecond=0)
+    return min(soon, datetime.combine(now.date(), time(23, 59)))
+
+
+def _title(entry: Entry, due: date) -> str:
+    wording = {"maintenance": "fällig am", "inspection": "Prüftermin am"}
+    return f"{entry['title']}: {wording.get(entry['kind'], 'kündigen bis')} {due:%d.%m.%Y}"
+
+
+def _notes(text: str, rid: str) -> str:
+    return f"{text}\n{marker(rid)}" if text else marker(rid)
+
+
+def _monthly_text(data: Data, today: date) -> str:
+    upcoming = sorted(
+        (due, data["entries"][entry_id]["title"])
+        for (entry_id, _), due in open_occurrences(data, today).items()
+    )
+    if not upcoming:
+        return "Haushalt läuft. Noch ist nichts eingetragen."
+    names = ", ".join(f"{title} ({due:%d.%m.})" for due, title in upcoming[:3])
+    return f"Haushalt läuft. Als Nächstes: {names}"
+
+
+def _take_ticks(data: Data, seen: dict[str, Seen], today: date) -> None:
+    for rid, found in seen.items():
+        record = data["reminders"].get(rid)
+        if not record or not found.completed or record["state"] not in ("open", "complete"):
+            continue
+        entry = data["entries"].get(record["entry"])
+        if record["state"] == "open" and entry:
+            done = found.completed_at.date() if found.completed_at else today
+            tick(entry, record["key"], done, today)
+        release(record, "settled")
+
+
+def _new_record(data: Data, entry_id: str | None, key: str) -> str:
+    rid = f"r_{token_hex(16)}"
+    data["reminders"][rid] = {"entry": entry_id, "key": key, "state": "open", "missing_since": None}
+    return rid
+
+
+def reconcile(data: Data, seen: dict[str, Seen], now: datetime) -> list[Op]:
+    """Bring the ledger up to date with what was seen and say what has to be done in the list."""
+    today = now.date()
+    records = data["reminders"]
+    _take_ticks(data, seen, today)
+    wanted = open_occurrences(data, today)
+    new: set[str] = set()
+
+    month = f"{HEARTBEAT}{today:%Y-%m}"
+    for rid, record in list(records.items()):
+        if record["entry"] is None and record["state"] != "remove" and record["key"] != month:
+            if record["state"] == "settled":
+                del records[rid]
+            else:
+                release(record, "complete")
+    if month not in [record["key"] for record in records.values()]:
+        new.add(_new_record(data, None, month))
+
+    held = set()
+    for record in records.values():
+        if record["state"] == "open" and record["entry"] is not None:
+            occurrence = (record["entry"], record["key"])
+            if occurrence in wanted:
+                held.add(occurrence)
+            else:
+                release(record, "remove")
+    for (entry_id, key), due in wanted.items():
+        lead = timedelta(days=data["entries"][entry_id]["lead_days"])
+        if (entry_id, key) not in held and today >= due - lead - CREATE_AHEAD:
+            new.add(_new_record(data, entry_id, key))
+
+    ops = []
+    for rid, record in list(records.items()):
+        found = seen.get(rid)
+        if found and found.duplicate:
+            continue
+        if record["state"] == "open":
+            op = _open_op(data, rid, record, found, wanted, rid in new, now)
+            if op:
+                ops.append(op)
+        elif record["state"] == "complete":
+            if found is None or found.completed:
+                release(record, "settled")
+            else:
+                ops.append(Op("complete", rid))
+        elif record["state"] == "remove":
+            if found is None:
+                del records[rid]
+            else:
+                ops.append(Op("delete", rid))
+    return ops
+
+
+def _open_op(
+    data: Data,
+    rid: str,
+    record: dict[str, Any],
+    found: Seen | None,
+    wanted: dict[tuple[str, str], date],
+    is_new: bool,
+    now: datetime,
+) -> Op | None:
+    today = now.date()
+    if found is None and not is_new and record["missing_since"] is None:
+        # Gone without a tick: make it again only if it is still gone on the next run.
+        record["missing_since"] = now.isoformat(timespec="seconds")
+        return None
+    if found is not None:
+        record["missing_since"] = None
+    if record["entry"] is None:
+        if found is not None:
+            return None
+        text = _monthly_text(data, today)
+        return Op("create", rid, text, _notes("", rid), _ring_at(today, now))
+    entry = data["entries"][record["entry"]]
+    due = wanted[record["entry"], record["key"]]
+    title, notes = _title(entry, due), _notes(entry["note"], rid)
+    day = notify_day(due, entry["lead_days"], today)
+    if found is None:
+        return Op("create", rid, title, notes, _ring_at(day, now))
+    moved = found.due is None or found.due.date() != day
+    if not moved and found.title == title and found.notes.strip() == notes.strip():
+        return None
+    ring = _ring_at(day, now) if moved else found.due
+    return Op("update", rid, title, notes, ring)
