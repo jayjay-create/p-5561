@@ -161,3 +161,15 @@ def test_ticked_occurrence_keeps_no_date_in_the_ledger(tmp_path: Path) -> None:
     ledger = json.loads(home.data.read_text("utf-8"))["reminders"].values()
     settled = [r for r in ledger if r["state"] == "settled"]
     assert len(settled) == 2 and all(r["key"] is None for r in settled)
+
+
+def test_a_completion_date_goes_once_no_repeat_counts_from_it(tmp_path: Path) -> None:
+    home = Home(tmp_path)
+    add(home)
+    [item] = items(home.household.wall())
+    entry_id = item["ref"]["entry"]
+    home.household.tick((entry_id, item["ref"]["key"]))
+    home.household.change(
+        entry_id, Maintenance("Filter", "", day("2027-01-01"), (1, "years"), "fixed")
+    )
+    assert json.loads(home.data.read_text("utf-8"))["entries"][entry_id]["last_done"] is None

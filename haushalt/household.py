@@ -328,7 +328,8 @@ class Household:
 
     @staticmethod
     def _keep_rhythm(old: plan.Entry, entry: plan.Entry) -> None:
-        entry["last_done"] = old["last_done"]
+        # A fixed rhythm counts from no completion, so none is kept for it.
+        entry["last_done"] = old["last_done"] if entry["mode"] == "after_completion" else None
         if [entry[k] for k in ("due", "every", "mode")] == [
             old[k] for k in ("due", "every", "mode")
         ]:

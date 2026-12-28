@@ -106,7 +106,7 @@ def test_cancelled_completes_the_open_reminders(tmp_path: Path) -> None:
     assert len(open_items(home, "Strom")) == 2  # the third is not yet within reach
     home.household.cancel(items(home.household.wall())[0]["ref"]["entry"])
     home.household.run()
-    assert open_items(home, "Strom") == []
+    assert [i["completed"] for i in own_items(home) if i["title"].startswith("Strom:")] == [True, True]
 
 
 def test_every_missed_deadline_has_its_own_reminder(tmp_path: Path) -> None:
@@ -124,10 +124,10 @@ def test_every_missed_deadline_has_its_own_reminder(tmp_path: Path) -> None:
 def test_first_run_of_a_month_creates_one_reminder_with_the_next_three(tmp_path: Path) -> None:
     home = Home(tmp_path)
     for title, due in [
-        ("D", "2026-09-01"),
-        ("A", "2026-03-01"),
-        ("C", "2026-05-01"),
-        ("B", "2026-04-01"),
+        ("A", "2026-09-01"),
+        ("D", "2026-03-01"),
+        ("B", "2026-05-01"),
+        ("C", "2026-04-01"),
     ]:
         home.household.add(Maintenance(title, "", day(due), (1, "years")))
     home.household.run()
@@ -135,7 +135,7 @@ def test_first_run_of_a_month_creates_one_reminder_with_the_next_three(tmp_path:
     home.clock.set("2026-01-20")
     home.household.run()
     [monthly] = open_items(home, "Haushalt läuft")
-    assert monthly["title"] == ("Haushalt läuft. Als Nächstes: A (01.03.), B (01.04.), C (01.05.)")
+    assert monthly["title"] == ("Haushalt läuft. Als Nächstes: D (01.03.), C (01.04.), B (01.05.)")
     assert monthly["due"] == "2026-01-01T09:00"
     home.clock.set("2026-02-01")
     home.household.run()
@@ -156,9 +156,9 @@ def test_monthly_reminder_ticked_on_the_phone_is_not_made_again(tmp_path: Path) 
 
 def test_change_replaces_the_reminder_and_keeps_an_unchanged_rhythm(tmp_path: Path) -> None:
     home = Home(tmp_path, "2026-02-25T08:00")
-    home.household.add(Maintenance("Filter", "", day("2026-01-31"), (1, "months"), "fixed"))
+    home.household.add(Maintenance("Filter", "", day("2026-01-30"), (1, "months"), "fixed"))
     entry_id = items(home.household.wall())[0]["ref"]["entry"]
-    home.household.tick((entry_id, "2026-01-31"))
+    home.household.tick((entry_id, "2026-01-30"))
     home.household.run()
     home.household.change(
         entry_id, Maintenance("Sieb", "", day("2026-02-28"), (1, "months"), "fixed")
@@ -166,7 +166,7 @@ def test_change_replaces_the_reminder_and_keeps_an_unchanged_rhythm(tmp_path: Pa
     home.household.run()
     assert [i["title"] for i in open_items(home, ":")] == ["Sieb: fällig am 28.02.2026"]
     home.household.tick((entry_id, "2026-02-28"))
-    assert dues(home.household.wall()) == ["2026-03-31"]
+    assert dues(home.household.wall()) == ["2026-03-30"]
     home.household.change(
         entry_id, Maintenance("Sieb", "", day("2026-04-15"), (1, "months"), "fixed")
     )

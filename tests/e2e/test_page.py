@@ -93,22 +93,23 @@ def test_the_form_shows_the_cancellation_deadline_before_saving(site: Site, page
 
 def test_the_panel_holds_every_field(site: Site, page: Page) -> None:
     site.household.add(
-        Cancellation("Strom", "Nr. 5", day("2026-12-31"), (3, "months"), (12, "months"), 30)
+        Cancellation("Strom", "Nr. 5", day("2026-12-31"), (3, "weeks"), (2, "years"), 30)
     )
-    site.household.add(Inspection("TÜV", "Auto", day("2026-04-02"), (2, "years"), "fixed", 21))
+    site.household.add(Cancellation("Studio", "", day("2026-11-30"), (2, "days"), None, 14))
+    site.household.add(Inspection("TÜV", "Auto", day("2026-04-02"), (3, "weeks"), "fixed", 21))
     page.goto(site.url)
     chip(page, "Strom").click()
     expect(panel(page).get_by_role("heading")).to_have_text("Strom")
     expect(panel(page)).to_contain_text("Kündigungsfrist")
-    expect(panel(page)).to_contain_text("in 263 Tagen")
+    expect(panel(page)).to_contain_text("in 334 Tagen")
     for label, value in [
         ("Name", "Strom"),
         ("Notiz", "Nr. 5"),
         ("Vertragsende", "2026-12-31"),
         ("Kündigungsfrist", "3"),
-        ("Einheit der Kündigungsfrist", "months"),
-        ("Verlängerung um", "12"),
-        ("Einheit der Verlängerung", "months"),
+        ("Einheit der Kündigungsfrist", "weeks"),
+        ("Verlängerung um", "2"),
+        ("Einheit der Verlängerung", "years"),
         ("Vorlauf in Tagen", "30"),
     ]:
         expect(page.get_by_label(label, exact=True)).to_have_value(value)
@@ -116,13 +117,17 @@ def test_the_panel_holds_every_field(site: Site, page: Page) -> None:
     expect(button(page, "Gekündigt")).to_be_visible()
     page.keyboard.press("Escape")
     expect(panel(page)).to_be_hidden()
+    chip(page, "Studio").click()
+    expect(panel(page).get_by_role("heading")).to_have_text("Studio")
+    expect(page.get_by_label("Verlängert sich")).not_to_be_checked()
+    page.keyboard.press("Escape")
     chip(page, "TÜV").click()
     for label, value in [
         ("Name", "TÜV"),
         ("Notiz", "Auto"),
         ("Termin", "2026-04-02"),
-        ("Wiederholt sich alle", "2"),
-        ("Einheit der Wiederholung", "years"),
+        ("Wiederholt sich alle", "3"),
+        ("Einheit der Wiederholung", "weeks"),
         ("Zählweise", "fixed"),
         ("Vorlauf in Tagen", "21"),
     ]:
@@ -179,6 +184,19 @@ def test_overdue_is_red_and_14_days_or_less_yellow(site: Site, page: Page) -> No
     expect(row(page, "Januar 2026").locator(".count")).to_have_text("5")
     expect(page.locator("#tiles .tile")).to_have_count(4)
     expect(page.locator("#tiles .tile").first).to_contain_text("seit 41 Tagen überfällig")
+
+
+def test_the_tiles_show_the_next_four_dates(site: Site, page: Page) -> None:
+    for title, due in [
+        ("Auto", "2026-09-01"),
+        ("Bad", "2026-08-01"),
+        ("Dach", "2026-07-01"),
+        ("Eis", "2026-06-01"),
+        ("Zahn", "2026-02-01"),
+    ]:
+        maintenance(site, title, due)
+    page.goto(site.url)
+    expect(page.locator("#tiles .tile")).to_contain_text(["Zahn", "Eis", "Dach", "Bad"])
 
 
 def test_typed_markup_stays_text(site: Site, page: Page) -> None:
