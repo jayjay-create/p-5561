@@ -106,7 +106,10 @@ def test_cancelled_completes_the_open_reminders(tmp_path: Path) -> None:
     assert len(open_items(home, "Strom")) == 2  # the third is not yet within reach
     home.household.cancel(items(home.household.wall())[0]["ref"]["entry"])
     home.household.run()
-    assert [i["completed"] for i in own_items(home) if i["title"].startswith("Strom:")] == [True, True]
+    assert [i["completed"] for i in own_items(home) if i["title"].startswith("Strom:")] == [
+        True,
+        True,
+    ]
 
 
 def test_every_missed_deadline_has_its_own_reminder(tmp_path: Path) -> None:
